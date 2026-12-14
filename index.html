@@ -206,6 +206,7 @@ details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
    <button class="go" type="submit" style="width:100%;margin-top:6px">進入後台</button>
  </form>
  <div class="adm hide" id="admBox">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 style="margin:0;font-size:24px;font-weight:900">後台總覽</h2><button class="go" type="button" id="lockAdm" style="font-size:16px;min-height:44px;padding:0 20px">登出後台</button></div>
   <div class="kpis">
     <div class="card kpi"><span>參加總人數</span><b class="num" id="kTotal">0</b></div>
     <div class="card kpi m"><span>已得獎</span><b class="num" id="kWon">0</b></div>
@@ -376,6 +377,7 @@ $('#copyBtn').onclick=async()=>{const m=wonMap();const txt=['姓名\t狀態\t得
 // 後台密碼（只存雜湊值；本次瀏覽解鎖後，關閉分頁前不用再輸入）
 const PIN_HASH='ae611233ec48a726936d50638cf3e6ba4b47444ada2fa060e508a43822391412';let unlocked=false;try{unlocked=sessionStorage.getItem('admOK')===PIN_HASH}catch{}
 const showAdm=()=>{$('#lockBox').classList.toggle('hide',unlocked);$('#admBox').classList.toggle('hide',!unlocked)};showAdm();
+$('#lockAdm').onclick=()=>{unlocked=false;try{sessionStorage.removeItem('admOK')}catch{};showAdm();scrollTo(0,0);setTimeout(()=>$('#pin').focus(),50)};
 $('#lockBox').addEventListener('submit',async e=>{e.preventDefault();const v=$('#pin').value.trim();let hx='';
   try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('lottery:'+v));hx=[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch{}
   if(hx===PIN_HASH){unlocked=true;try{sessionStorage.setItem('admOK',PIN_HASH)}catch{};$('#pin').value='';$('#pinMsg').textContent='';showAdm()}
