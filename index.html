@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>尾牙加碼抽獎</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Noto+Sans+TC:wght@400;700;900&display=swap">
+<style>
+/* VOICE: 熱鬧但溫柔的公司派對，舞台感、不吵雜
+   IDEA: 尾牙會場舞台——彩旗掛在頂上，左邊是入場名單牆，右邊是抽獎舞台
+   PICTURE: 右側大舞台，名字在卡片上滾動、定格、彩紙落下
+   COLOUR and TYPE: 珊瑚紅主色、薄荷綠輔助、陽光黃點綴；Noto Sans TC 900 標題、Fredoka 數字
+   LAYOUT: 頂部彩旗橫幅 → 左名單 / 右舞台雙欄，窄螢幕改為舞台在上、名單在下 */
+:root{color-scheme:light dark;--bg:light-dark(#fffaf6,#21161a);--panel:light-dark(#ffffff,#2d1f24);--ink:light-dark(#3b2620,#fbeee6);--mute:light-dark(#8a6d63,#c4a99f);--coral:light-dark(#f2603f,#ff8466);--coral2:light-dark(#ff8a5c,#ff9a73);--mint:light-dark(#e98a3a,#f2a65e);--sun:light-dark(#ffbf2e,#ffcf5c);--soft:light-dark(#ffe6d6,#43302f);--line:light-dark(#f3d9c9,#4a3536);--onc:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.num{font-family:Fredoka,"Noto Sans TC",sans-serif;font-variant-numeric:tabular-nums}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<!-- ===== Firebase 設定：把 Firebase 主控台給你的 firebaseConfig 貼在這裡 ===== -->
+<script>
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDgl885R8k5_g9HwwN8GbIs_y863TymSrU",
+  authDomain: "zhanwang-lottery.firebaseapp.com",
+  projectId: "zhanwang-lottery",
+  storageBucket: "zhanwang-lottery.firebasestorage.app",
+  messagingSenderId: "989812476449",
+  appId: "1:989812476449:web:2eac5a1237eb0fd2b93160"
+};
+</script>
+<!-- ===== 設定到此為止，下面不用改 ===== -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+</head>
+<body>
+
+<style>
+.top{position:relative;background:linear-gradient(160deg,light-dark(#ffab8c,#5c2f27),light-dark(#ffc7a6,#4a2621));color:var(--ink);padding:46px max(4vw,16px) 22px;overflow:hidden}
+.flags{position:absolute;left:0;right:0;top:0;height:44px;width:100%}
+.toprow{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px 24px;max-width:1320px;margin:0 auto}
+h1{margin:0;color:#fff;text-shadow:0 3px 0 light-dark(#e5603f,#2a1210),0 6px 16px rgba(180,60,30,.25);font-size:clamp(32px,5vw,50px);line-height:1.05;font-weight:900;letter-spacing:.02em;text-wrap:balance}
+.sub{margin:8px 0 0;font-size:16px;color:light-dark(#7a3423,#ffd9c7)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs a,.tabs button{min-height:44px;display:inline-flex;align-items:center;padding:0 18px;border:0;border-radius:999px;color:var(--ink);text-decoration:none;font-weight:700;background:light-dark(rgba(255,255,255,.7),rgba(255,255,255,.1))}
+.tabs a[aria-current=page]{background:var(--coral);color:#fff}
+.status{display:inline-flex;align-items:center;gap:8px;font-size:14px;margin-top:10px;padding:4px 12px;border-radius:999px;background:light-dark(rgba(255,255,255,.7),rgba(255,255,255,.1))}
+.dot{width:9px;height:9px;border-radius:50%;background:#f2603f;box-shadow:0 0 0 0 rgba(242,96,63,.5);animation:pulse 1.8s infinite}
+.status.warn .dot{background:var(--sun);animation:none}
+@keyframes pulse{70%{box-shadow:0 0 0 8px rgba(242,96,63,0)}}
+</style>
+<header class="top">
+  <svg class="flags" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 1200 44" id="flags"></svg>
+  <div class="toprow">
+    <div>
+      <h1>尾牙加碼抽獎</h1>
+      <p class="sub">每人限中一次，抽中即從名單移除</p>
+      <span class="status" id="status"><span class="dot"></span><span id="statusText">連線中…</span></span>
+    </div>
+    <nav class="tabs" aria-label="頁面">
+      <a href="#draw" id="tabDraw">抽獎舞台</a>
+      <a href="#admin" id="tabAdmin">後台總覽</a>
+      <button type="button" id="fsBtn">全螢幕</button>
+      <button type="button" id="loginBtn">主持人登入</button>
+    </nav>
+  </div>
+</header>
+
+<style>
+.wrap{max-width:1320px;margin:0 auto;padding:22px max(4vw,16px) 60px}
+.grid{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:22px;align-items:start}
+.card{background:var(--panel);border-radius:22px;border:1px solid var(--line);box-shadow:0 10px 30px -18px rgba(150,70,40,.35)}
+.roster{padding:18px;position:sticky;top:14px}
+.roster h2,.hist h2,.adm h2{margin:0;font-size:20px;font-weight:900}
+.rhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:12px}
+.big{font-size:32px;font-weight:700;color:var(--coral);line-height:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px;max-height:calc(100vh - 210px);overflow:auto;padding:2px}
+.chip{padding:5px 11px;border-radius:999px;background:var(--soft);font-size:15px;white-space:nowrap;transition:background .1s,transform .1s}
+.chip.hot{background:var(--sun);color:#3b2620;transform:scale(1.08)}
+.empty{color:var(--mute);font-size:15px;padding:10px 0}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}.roster{position:static;order:2}.chips{max-height:none}}
+</style>
+<main class="wrap" id="viewDraw">
+ <div class="grid">
+  <aside class="card roster" aria-label="參加名單">
+    <div class="rhead"><h2>抽獎總表</h2><span><span class="big num" id="remainN">0</span> <small style="color:var(--mute)">/ <span class="num" id="totalN">0</span> 人</small></span></div>
+    <div class="chips" id="chips"><span class="empty">名單載入中…</span></div>
+  </aside>
+
+  <style>
+  .stage{padding:20px;overflow:hidden}
+  .ctl{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:end}
+  label.f{display:block;font-size:14px;color:var(--mute);font-weight:700;margin-bottom:5px}
+  .in{width:100%;min-height:48px;border-radius:14px;border:2px solid var(--line);background:var(--bg);padding:8px 14px;font-size:17px}
+  .in:focus{border-color:var(--coral);outline:none}
+  .step{display:flex;align-items:center;border:2px solid var(--line);border-radius:14px;background:var(--bg);height:48px}
+  .step button{width:44px;height:44px;border:0;background:none;font-size:22px;font-weight:700;color:var(--coral)}
+  .step input{width:54px;text-align:center;border:0;background:none;font-size:20px;font-weight:700;height:44px}
+  .go{min-height:52px;padding:0 30px;border:0;border-radius:16px;background:var(--coral);color:#fff;font-size:20px;font-weight:900;box-shadow:0 6px 0 #c4462b;transition:transform .08s,box-shadow .08s}
+  .go:active{transform:translateY(4px);box-shadow:0 2px 0 #c4462b}
+  .go:disabled{opacity:.5;cursor:not-allowed}
+  .presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:14px;color:var(--mute);align-items:center}
+  .presets button{min-height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:none}
+  .msg{min-height:22px;font-size:14px;color:var(--coral);margin-top:6px}
+  .show{margin-top:16px;border-radius:20px;background:radial-gradient(120% 90% at 50% 0%,color-mix(in srgb,var(--sun) 32%,var(--panel)),var(--panel) 70%);border:2px dashed color-mix(in srgb,var(--sun) 70%,transparent);min-height:340px;padding:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+  .ptitle{font-size:clamp(28px,4vw,46px);font-weight:900;line-height:1.1;text-wrap:balance;color:var(--coral)}
+  .plabel{font-size:15px;color:var(--mute);margin-bottom:4px;font-weight:700}
+  .slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;width:100%;margin-top:20px}
+  .slot{background:var(--panel);border-radius:18px;padding:18px 10px;font-size:clamp(26px,3vw,36px);font-weight:900;box-shadow:0 8px 0 var(--mint);border:2px solid var(--mint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .slot.roll{box-shadow:0 8px 0 var(--line);border-color:var(--line);color:var(--mute)}
+  .slot{position:relative}
+  .slot.pop{animation:pop .7s cubic-bezier(.2,1.8,.4,1) both}
+  .slot.win{animation:pop .7s cubic-bezier(.2,1.8,.4,1) both,bob 1.6s ease-in-out .8s infinite;background:linear-gradient(180deg,#fffaf2,#fff0d6);color:#c8452a;border-color:var(--sun);box-shadow:0 8px 0 var(--mint),0 0 0 6px color-mix(in srgb,var(--sun) 35%,transparent)}
+  .slot.win::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.85) 50%,transparent 65%);transform:translateX(-120%);animation:shine 2.2s ease-in-out .7s infinite}
+  @keyframes bob{50%{transform:translateY(-6px) rotate(-1.5deg)}}
+  @keyframes shine{60%,100%{transform:translateX(120%)}}
+  .show{position:relative;overflow:hidden}
+  .show.party{animation:glow 1.2s ease-in-out 3}
+  @keyframes glow{50%{box-shadow:inset 0 0 80px color-mix(in srgb,var(--sun) 70%,transparent)}}
+  .cheer{font-size:clamp(30px,4.4vw,54px);font-weight:900;line-height:1.1;margin-bottom:6px;color:#fff;text-shadow:0 3px 0 #e5603f,0 6px 14px rgba(200,70,40,.3)}
+  .cheer span{display:inline-block;animation:jump .9s cubic-bezier(.3,1.8,.5,1) both}
+  @keyframes jump{0%{transform:translateY(40px) scale(.3);opacity:0}60%{transform:translateY(-14px) scale(1.15);opacity:1}100%{transform:none}}
+  .cheer.loop span{animation:jump .9s cubic-bezier(.3,1.8,.5,1) both,hop 1.4s ease-in-out 1s infinite}
+  @keyframes hop{30%{transform:translateY(-8px)}60%{transform:none}}
+  .ptitle.go2{animation:wig .6s ease-in-out 2}
+  @keyframes wig{25%{transform:rotate(-3deg) scale(1.05)}75%{transform:rotate(3deg) scale(1.05)}}
+  .spk{position:absolute;color:var(--sun);font-size:22px;pointer-events:none;animation:tw 1.4s ease-in-out infinite;text-shadow:0 0 10px #fff}
+  @keyframes tw{0%,100%{transform:scale(.2) rotate(0);opacity:0}50%{transform:scale(1.2) rotate(90deg);opacity:1}}
+  .snd{margin-inline-start:auto}
+  @keyframes pop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}
+  .idle{font-size:22px;color:var(--mute);font-weight:700}
+  .idle .num{font-size:56px;color:var(--sun);display:block;line-height:1.1}
+  @media(max-width:600px){.ctl{grid-template-columns:minmax(0,1fr) auto}.ctl .gocell{grid-column:1/-1}.go{width:100%}.show{min-height:260px;padding:16px}.slots{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}}
+  </style>
+  <section>
+   <div class="card stage" aria-label="抽獎舞台">
+    <form class="ctl" id="drawForm" novalidate>
+      <div><label class="f" for="prize">抽獎項目</label><input class="in" id="prize" list="prizeList" placeholder="例如：加碼現金 6,000 元" maxlength="40" autocomplete="off"><datalist id="prizeList"></datalist></div>
+      <div><label class="f" for="cnt">抽出人數</label><div class="step"><button type="button" id="minus" aria-label="減少">−</button><input id="cnt" class="num" type="number" inputmode="numeric" min="1" value="1" aria-label="抽出人數"><button type="button" id="plus" aria-label="增加">+</button></div></div>
+      <div class="gocell"><button class="go" id="goBtn" type="submit">開抽！</button></div>
+    </form>
+    <div class="presets">快速選擇 <button type="button" data-n="1">1 位</button><button type="button" data-n="3">3 位</button><button type="button" data-n="5">5 位</button><button type="button" data-n="10">10 位</button><button type="button" id="sndBtn" class="snd" aria-pressed="true">音效：開</button></div>
+    <div class="msg" id="msg" role="status"></div>
+    <div class="show" id="show" aria-live="polite">
+      <div class="idle" id="idle"><span class="num" id="idleN">–</span>位同事等著中獎</div>
+    </div>
+   </div>
+
+   <style>
+   .hist{padding:18px;margin-top:22px}
+   .hrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;padding:12px 0;border-top:1px solid var(--line)}
+   .hrow:first-of-type{border-top:0}
+   .hp{font-weight:900;color:var(--coral)}
+   .hn{display:flex;flex-wrap:wrap;gap:6px}
+   .hn span{background:color-mix(in srgb,var(--mint) 18%,transparent);border-radius:8px;padding:1px 9px}
+   .hm{grid-column:1/-1;font-size:13px;color:var(--mute)}
+   .ghost{min-height:40px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:none;font-size:14px}
+   </style>
+   <div class="card hist">
+     <div class="rhead"><h2>已抽出的獎項</h2><button class="ghost" type="button" id="undoBtn">復原上一輪</button></div>
+     <div id="hist"><p class="empty">還沒開始抽，第一輪就等你按下去。</p></div>
+   </div>
+  </section>
+ </div>
+</main>
+
+<style>
+.adm{display:grid;gap:22px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.kpi{padding:16px 18px}
+.kpi b{display:block;font-size:clamp(28px,4vw,40px);line-height:1.1;color:var(--coral)}
+.kpi span{font-size:14px;color:var(--mute);font-weight:700}
+.kpi.m b{color:var(--mint)}
+.bar{height:12px;border-radius:99px;background:var(--soft);overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--mint),var(--sun));width:0;transition:width .6s}
+.box{padding:18px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.tools .in{max-width:240px;min-height:44px}
+.seg button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:none;border-radius:12px;font-weight:700}
+.seg button[aria-pressed=true]{background:var(--coral);color:#fff;border-color:var(--coral)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:start;font-size:13px;color:var(--mute);font-weight:700;padding:8px 10px;border-bottom:2px solid var(--line)}
+td{padding:9px 10px;border-bottom:1px solid var(--line)}
+td.r,th.r{text-align:end}
+.tag{display:inline-block;padding:1px 10px;border-radius:999px;font-size:14px;font-weight:700}
+.tag.w{background:color-mix(in srgb,var(--mint) 22%,transparent);color:var(--mint)}
+.tag.n{background:var(--soft);color:var(--mute)}
+.two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:22px;align-items:start}
+textarea.in{min-height:160px;resize:vertical;font-size:15px}
+details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<main class="wrap hide" id="viewAdmin">
+ <form class="card box" id="lockBox" novalidate style="max-width:380px;margin:40px auto;text-align:center">
+   <h2>後台需要密碼</h2>
+   <p style="color:var(--mute);font-size:15px;margin:6px 0 16px">請輸入後台密碼才能查看得獎資料</p>
+   <input class="in num" id="pin" type="password" inputmode="numeric" autocomplete="off" aria-label="後台密碼" style="text-align:center;font-size:22px;letter-spacing:.3em">
+   <div class="msg" id="pinMsg"></div>
+   <button class="go" type="submit" style="width:100%;margin-top:6px">進入後台</button>
+ </form>
+ <div class="adm hide" id="admBox">
+  <div class="kpis">
+    <div class="card kpi"><span>參加總人數</span><b class="num" id="kTotal">0</b></div>
+    <div class="card kpi m"><span>已得獎</span><b class="num" id="kWon">0</b></div>
+    <div class="card kpi"><span>尚未得獎</span><b class="num" id="kLeft">0</b></div>
+    <div class="card kpi"><span>已抽輪數</span><b class="num" id="kRounds">0</b><div class="bar"><i id="kBar"></i></div></div>
+  </div>
+
+  <div class="two">
+   <div class="card box">
+    <h2>每人得獎明細</h2>
+    <div class="tools">
+      <input class="in" id="q" type="search" placeholder="搜尋姓名或獎項">
+      <div class="seg" role="group" aria-label="篩選"><button type="button" data-f="all" aria-pressed="true">全部</button> <button type="button" data-f="won" aria-pressed="false">已得獎</button> <button type="button" data-f="no" aria-pressed="false">未得獎</button></div>
+      <button class="ghost" type="button" id="copyBtn">複製成表格</button>
+    </div>
+    <table class="stack"><thead><tr><th>姓名</th><th>狀態</th><th>得獎項目</th><th class="r">第幾輪</th></tr></thead><tbody id="ptable"></tbody></table>
+   </div>
+
+   <div style="display:grid;gap:22px">
+    <div class="card box">
+      <div class="rhead"><h2>未得獎名單</h2><span class="num big" id="noN">0</span></div>
+      <div class="chips" id="noChips" style="max-height:none"></div>
+    </div>
+    <div class="card box">
+      <h2>各獎項得主</h2>
+      <div id="byPrize" style="margin-top:8px"></div>
+    </div>
+    <div class="card box" id="mgmt">
+      <details>
+        <summary>名單管理（匯入／重設）</summary>
+        <p style="font-size:14px;color:var(--mute);margin:4px 0 8px">一行一個姓名，或用逗號分隔。儲存會取代目前名單，已得獎紀錄會保留。</p>
+        <textarea class="in" id="rosterTxt"></textarea>
+        <div class="tools"><button class="go" style="font-size:16px;min-height:44px;padding:0 18px" type="button" id="saveRoster">儲存名單</button><button class="ghost" type="button" id="resetAll">清除所有抽獎紀錄</button></div>
+      </details>
+    </div>
+   </div>
+  </div>
+ </div>
+</main>
+
+<style>
+.modal{position:fixed;inset:0;background:rgba(40,20,15,.5);display:grid;place-items:center;padding:16px;z-index:20}
+.modal .card{max-width:420px;width:100%;padding:22px}
+.modal p{margin:0 0 16px;font-size:17px}
+.modal .tools{justify-content:flex-end;margin:0}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:10}
+</style>
+<div class="modal hide" id="modal" role="dialog" aria-modal="true"><div class="card"><p id="mText"></p><div class="tools"><button class="ghost" type="button" id="mNo">取消</button><button class="go" style="font-size:16px;min-height:44px;padding:0 18px" type="button" id="mYes">確定</button></div></div></div>
+<div class="modal hide" id="loginModal" role="dialog" aria-modal="true"><form class="card" id="loginForm" novalidate>
+  <p style="font-weight:900;font-size:20px;margin-bottom:6px">主持人登入</p>
+  <p style="font-size:14px;color:var(--mute);margin-bottom:14px">請用抽獎專用帳號。關閉分頁後會自動登出。</p>
+  <label class="f" for="lgEmail">帳號（Email）</label><input class="in" id="lgEmail" type="email" autocomplete="username" style="margin-bottom:10px">
+  <label class="f" for="lgPw">密碼</label><input class="in" id="lgPw" type="password" autocomplete="current-password">
+  <div class="msg" id="lgMsg"></div>
+  <div class="tools"><button class="ghost" type="button" id="lgCancel">取消</button><button class="go" style="font-size:16px;min-height:44px;padding:0 18px" type="submit">登入</button></div>
+</form></div>
+<canvas id="fx"></canvas>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clean=s=>String(s).normalize('NFKC').replace(/\s+/g,'').trim();
+const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const TAB='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+let fs=null,stRef=null,roRef=null,auth=null, roster=[], rounds=[], canWrite=false, busy=false, filter='all', ready=false;
+
+// 彩旗
+{const cols=['#ffd25e','#f2603f','#fffaf6','#ff9fb4'];let p='<path d="M0 6 Q600 26 1200 6" stroke="rgba(255,255,255,.85)" stroke-width="2" fill="none"/>';
+for(let i=0;i<30;i++){const x=i*40+6,t=x/1200,y=6+40*t*(1-t);p+=`<path d="M${x} ${y} l28 0 l-14 22z" fill="${cols[i%4]}" opacity=".95"/>`}$('#flags').innerHTML=p}
+
+const wonMap=()=>{const m=new Map();rounds.forEach((r,i)=>(r.names||[]).forEach(n=>{n=clean(n);if(!m.has(n))m.set(n,{prize:r.prize,no:i+1})}));return m};
+const eligible=()=>{const m=wonMap();return roster.filter(n=>!m.has(n))};
+function setStatus(t,warn){$('#statusText').textContent=t;$('#status').classList.toggle('warn',!!warn)}
+function say(t){$('#msg').textContent=t||''}
+
+function render(){
+  const m=wonMap(), el=roster.filter(n=>!m.has(n));
+  $('#remainN').textContent=el.length;$('#totalN').textContent=roster.length;{const iN=$('#idleN');if(iN)iN.textContent=el.length}
+  $('#chips').innerHTML=el.length?el.map(n=>`<span class="chip" data-n="${esc(n)}">${esc(n)}</span>`).join(''):`<span class="empty">${roster.length?'全部的人都抽完了！':(ready?'還沒有名單，請到「後台總覽 → 名單管理」匯入。':'名單載入中…')}</span>`;
+  $('#cnt').max=Math.max(1,el.length);
+  const pz=[...new Set(rounds.map(r=>r.prize))];$('#prizeList').innerHTML=pz.map(p=>`<option value="${esc(p)}">`).join('');
+  $('#hist').innerHTML=rounds.length?rounds.map((r,i)=>({r,i})).reverse().map(({r,i})=>`<div class="hrow"><span class="hp">第 ${i+1} 輪・${esc(r.prize)}</span><span></span><div class="hn" style="grid-column:1/-1">${(r.names||[]).map(n=>`<span>${esc(n)}</span>`).join('')}</div><span class="hm">${(r.names||[]).length} 位・${new Date(r.at).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'})}</span></div>`).join(''):'<p class="empty">還沒開始抽，第一輪就等你按下去。</p>';
+  $('#undoBtn').disabled=!rounds.length||!canWrite;
+  $('#goBtn').disabled=!canWrite||busy||!el.length;
+  // 後台
+  const won=roster.length-el.length;
+  $('#kTotal').textContent=roster.length;$('#kWon').textContent=won;$('#kLeft').textContent=el.length;$('#kRounds').textContent=rounds.length;
+  $('#kBar').style.width=(roster.length?won/roster.length*100:0)+'%';
+  $('#noN').textContent=el.length;
+  $('#noChips').innerHTML=el.length?el.map(n=>`<span class="chip">${esc(n)}</span>`).join(''):'<span class="empty">沒有了，全員中獎！</span>';
+  $('#byPrize').innerHTML=rounds.length?rounds.map((r,i)=>`<div class="hrow"><span class="hp">${i+1}. ${esc(r.prize)}</span><span class="num" style="text-align:end;color:var(--mute)">${(r.names||[]).length} 位</span><div class="hn" style="grid-column:1/-1">${(r.names||[]).map(n=>`<span>${esc(n)}</span>`).join('')}</div></div>`).join(''):'<p class="empty">尚無得獎紀錄</p>';
+  renderTable(m);
+  if(document.activeElement!==$('#rosterTxt'))$('#rosterTxt').value=roster.join('\n');
+  $('#saveRoster').disabled=$('#resetAll').disabled=!canWrite;
+}
+function renderTable(m=wonMap()){
+  const q=clean($('#q').value);
+  const rows=roster.map(n=>({n,w:m.get(n)})).filter(x=>(filter==='all'||(filter==='won')===!!x.w)&&(!q||x.n.includes(q)||(x.w&&clean(x.w.prize).includes(q))));
+  rows.sort((a,b)=>(a.w?a.w.no:1e9)-(b.w?b.w.no:1e9));
+  $('#ptable').innerHTML=rows.length?rows.map(x=>`<tr><td><b>${esc(x.n)}</b></td><td>${x.w?'<span class="tag w">已得獎</span>':'<span class="tag n">未得獎</span>'}</td><td>${x.w?esc(x.w.prize):''}</td><td class="r num">${x.w?x.w.no:''}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">沒有符合的人</td></tr>';
+}
+
+// 抽獎
+// 公平抽籤：每位尚未中獎者機率完全相同。用瀏覽器加密等級亂數＋拒絕取樣，避免取餘數造成的偏差，再以 Fisher–Yates 洗牌取前 k 位
+function rnd(n){const r=new Uint32Array(1),lim=Math.floor(4294967296/n)*n;do{crypto.getRandomValues(r)}while(r[0]>=lim);return r[0]%n}
+function pick(arr,k){const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,k)}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function draw(e){
+  e.preventDefault();if(busy)return;
+  const prize=$('#prize').value.trim(), el=eligible();let k=parseInt($('#cnt').value,10)||1;
+  if(!prize){say('請先輸入抽獎項目');$('#prize').focus();return}
+  if(!el.length){say('名單已經抽完囉');return}
+  if(k>el.length){k=el.length;$('#cnt').value=k;say(`剩 ${k} 人，這輪就全部抽出`)}else say('');
+  busy=true;render();
+  // 雲端交易：讀最新名單與得獎紀錄 → 只從未得獎者抽 → 寫入。多台同時按也不會重複中獎
+  let win,pool;
+  try{
+    win=await fs.runTransaction(async t=>{
+      const st=await t.get(stRef),ro=await t.get(roRef);
+      const rs=(st.exists&&st.data().rounds)||[];const taken=new Set();rs.forEach(r=>(r.names||[]).forEach(n=>taken.add(clean(n))));
+      const names=ro.exists?[...new Set((ro.data().names||[]).map(clean).filter(Boolean))]:[];
+      pool=names.filter(n=>!taken.has(n));if(!pool.length)return [];
+      const w=pick(pool,Math.min(k,pool.length));
+      t.set(stRef,{rounds:[...rs,{id:'r'+Date.now(),prize,names:w,at:Date.now()}]});
+      return w;
+    });
+  }catch(err){busy=false;say(err&&err.code==='permission-denied'?'請先按右上角「主持人登入」':'儲存失敗（可能是網路問題），這輪沒有算數，請再抽一次');render();return}
+  if(!win.length){busy=false;say('名單已經抽完囉');render();return}
+  const show=$('#show');
+  show.classList.remove('party');show.innerHTML=`<div class="cheer hide" id="cheer">${[...'恭喜中獎'].map((c,i)=>`<span style="animation-delay:${i*.09}s">${c}</span>`).join('')}</div><div class="plabel">本輪獎項</div><div class="ptitle">${esc(prize)}</div><div class="slots">${win.map(()=>'<div class="slot roll">？</div>').join('')}</div>`;
+  const slots=[...show.querySelectorAll('.slot')];
+  if(!reduce){
+    const t0=Date.now();let gap=60;
+    while(Date.now()-t0<2600){
+      slots.forEach(s=>s.textContent=pool[Math.random()*pool.length|0]);sfx('tick');
+      $$('.chip.hot').forEach(c=>c.classList.remove('hot'));
+      const c=$$('#chips .chip');if(c.length)c[Math.random()*c.length|0].classList.add('hot');
+      await sleep(gap);gap=Math.min(gap*1.04,180);
+    }
+    $$('.chip.hot').forEach(c=>c.classList.remove('hot'));
+  }
+  for(let i=0;i<slots.length;i++){slots[i].className='slot win';slots[i].style.animationDelay='0s,'+(.8+i*.15)+'s';slots[i].textContent=win[i];slots[i].title=win[i];sfx('pop',i);if(!reduce)await sleep(Math.min(320,1600/slots.length))}
+  const ch=show.querySelector('#cheer');ch.classList.remove('hide');setTimeout(()=>ch.classList.add('loop'),1200);
+  show.querySelector('.ptitle').classList.add('go2');show.classList.add('party');
+  if(!reduce)for(let i=0;i<14;i++){const p=document.createElement('span');p.className='spk';p.textContent='✦';p.style.left=(4+Math.random()*92)+'%';p.style.top=(4+Math.random()*88)+'%';p.style.animationDelay=(Math.random()*1.4)+'s';p.style.fontSize=(14+Math.random()*18)+'px';show.appendChild(p)}
+  sfx('fanfare');confetti();busy=false;render();
+}
+$('#drawForm').addEventListener('submit',async e=>{audioInit();try{await draw(e)}catch(err){say('發生錯誤，請再按一次開抽')}finally{busy=false;try{render()}catch{}}});
+const setCnt=v=>{const max=Math.max(1,eligible().length);$('#cnt').value=Math.min(max,Math.max(1,v|0))};
+$('#minus').onclick=()=>setCnt(+$('#cnt').value-1);$('#plus').onclick=()=>setCnt(+$('#cnt').value+1);
+$('#cnt').addEventListener('change',()=>setCnt(+$('#cnt').value));
+$$('.presets [data-n]').forEach(b=>b.onclick=()=>setCnt(+b.dataset.n));
+
+// 確認視窗
+function ask(t){return new Promise(res=>{$('#mText').textContent=t;$('#modal').classList.remove('hide');$('#mYes').focus();const done=v=>{$('#modal').classList.add('hide');$('#mYes').onclick=$('#mNo').onclick=null;res(v)};$('#mYes').onclick=()=>done(true);$('#mNo').onclick=()=>done(false)})}
+$('#undoBtn').onclick=async()=>{const r=rounds[rounds.length-1];if(!r)return;if(!await ask(`確定復原「${r.prize}」這一輪？${(r.names||[]).join('、')} 會回到抽獎名單。`))return;try{await fs.runTransaction(async t=>{const st=await t.get(stRef);const rs=(st.exists&&st.data().rounds)||[];t.set(stRef,{rounds:rs.filter(x=>x.id!==r.id)})});$('#show').innerHTML=`<div class="idle"><span class="num" id="idleN">${eligible().length}</span>位同事等著中獎</div>`;render()}catch{say('復原失敗，請再試一次')}};
+$('#saveRoster').onclick=async()=>{const names=[...new Set($('#rosterTxt').value.split(/[\n,，、]+/).map(clean).filter(Boolean))];if(!names.length)return;if(!await ask(`將名單更新為 ${names.length} 人，確定？`))return;try{await roRef.set({names,updatedAt:Date.now()})}catch{alertMsg('名單儲存失敗，請確認已登入')}};
+$('#resetAll').onclick=async()=>{if(!rounds.length)return;if(!await ask(`確定清除全部 ${rounds.length} 輪抽獎紀錄？所有人會回到抽獎名單，這無法復原。`))return;try{await stRef.set({rounds:[]})}catch{alertMsg('清除失敗，請確認已登入')}};
+function alertMsg(t){setStatus(t,true)}
+
+// 後台工具
+$('#q').addEventListener('input',()=>renderTable());
+$$('.seg button').forEach(b=>b.onclick=()=>{filter=b.dataset.f;$$('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderTable()});
+$('#copyBtn').onclick=async()=>{const m=wonMap();const txt=['姓名\t狀態\t得獎項目\t輪次',...roster.map(n=>{const w=m.get(n);return [n,w?'已得獎':'未得獎',w?w.prize:'',w?w.no:''].join('\t')})].join('\n');try{await navigator.clipboard.writeText(txt);$('#copyBtn').textContent='已複製，可貼到 Excel'}catch{$('#copyBtn').textContent='無法複製'}setTimeout(()=>$('#copyBtn').textContent='複製成表格',2500)};
+
+// 分頁
+// 後台密碼（只存雜湊值；本次瀏覽解鎖後，關閉分頁前不用再輸入）
+const PIN_HASH='ae611233ec48a726936d50638cf3e6ba4b47444ada2fa060e508a43822391412';let unlocked=false;try{unlocked=sessionStorage.getItem('admOK')===PIN_HASH}catch{}
+const showAdm=()=>{$('#lockBox').classList.toggle('hide',unlocked);$('#admBox').classList.toggle('hide',!unlocked)};showAdm();
+$('#lockBox').addEventListener('submit',async e=>{e.preventDefault();const v=$('#pin').value.trim();let hx='';
+  try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('lottery:'+v));hx=[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch{}
+  if(hx===PIN_HASH){unlocked=true;try{sessionStorage.setItem('admOK',PIN_HASH)}catch{};$('#pin').value='';$('#pinMsg').textContent='';showAdm()}
+  else{$('#pinMsg').textContent='密碼不正確';$('#pin').select()}});
+function route(){const a=location.hash==='#admin';if(a&&!unlocked)setTimeout(()=>$('#pin').focus(),50);$('#viewAdmin').classList.toggle('hide',!a);$('#viewDraw').classList.toggle('hide',a);$('#tabAdmin').toggleAttribute('aria-current',a);$('#tabDraw').toggleAttribute('aria-current',!a);if(a)$('#tabAdmin').setAttribute('aria-current','page');else $('#tabDraw').setAttribute('aria-current','page')}
+addEventListener('hashchange',route);route();
+$('#fsBtn').onclick=()=>{const d=document;(d.fullscreenElement?d.exitFullscreen():d.documentElement.requestFullscreen()).catch(()=>{$('#fsBtn').textContent='此處不支援'})};
+
+// 彩紙
+const cv=$('#fx'),cx=cv.getContext('2d');
+function confetti(){if(reduce)return;const W=cv.width=innerWidth,H=cv.height=innerHeight;const cols=['#f2603f','#ffbf2e','#ff9ec4','#ffb38a','#e98a3a','#fff3c4'];const ps=[];
+ const add=(x,y,ang,spd,n,spread,g=.32)=>{for(let i=0;i<n;i++){const a=ang+(Math.random()-.5)*spread,v=spd*(.55+Math.random()*.6);ps.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,g,r:Math.random()*6.28,vr:(Math.random()-.5)*.4,w:7+Math.random()*8,c:cols[Math.random()*cols.length|0],k:Math.random()*3|0})}};
+ const sh=Math.min(26,Math.sqrt(H)*0.85);
+ add(0,H,-Math.PI/3,sh,110,.6);add(W,H,-2*Math.PI/3,sh,110,.6);
+ for(let i=0;i<70;i++)ps.push({x:Math.random()*W,y:-20-Math.random()*H*.5,vx:(Math.random()-.5)*3,vy:2+Math.random()*3,g:.05,r:Math.random()*6.28,vr:(Math.random()-.5)*.3,w:7+Math.random()*7,c:cols[Math.random()*cols.length|0],k:Math.random()*3|0});
+ const bursts=[[.25,.3,500],[.75,.28,900],[.5,.18,1300],[.35,.22,1800],[.65,.35,2200]].map(b=>({x:b[0]*W,y:b[1]*H,t:b[2],done:false}));
+ const star=(w)=>{cx.beginPath();for(let i=0;i<10;i++){const rr=i%2?w/4:w/1.6,a=i*Math.PI/5;cx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}cx.fill()};
+ const t0=performance.now();
+ const step=t=>{const el=t-t0;cx.clearRect(0,0,W,H);
+  for(const b of bursts)if(!b.done&&el>b.t){b.done=true;add(b.x,b.y,0,9,70,Math.PI*2,.12);sfx('boom')}
+  cx.globalAlpha=el>4200?Math.max(0,1-(el-4200)/800):1;
+  for(const p of ps){p.vx*=.985;p.vy=p.vy*.985+p.g;p.x+=p.vx;p.y+=p.vy;p.r+=p.vr;cx.save();cx.translate(p.x,p.y);cx.rotate(p.r);cx.fillStyle=p.c;if(p.k===0)cx.fillRect(-p.w/2,-p.w/4,p.w,p.w/2);else if(p.k===1){cx.beginPath();cx.arc(0,0,p.w/3,0,6.29);cx.fill()}else star(p.w);cx.restore()}
+  if(el<5000)requestAnimationFrame(step);else{cx.globalAlpha=1;cx.clearRect(0,0,W,H)}};requestAnimationFrame(step)}
+
+// 音效（瀏覽器合成，不需外部檔案）
+let AC=null,soundOn=true;
+try{soundOn=localStorage.getItem('lotSnd')!=='0'}catch{}
+const sndBtn=$('#sndBtn');const syncSnd=()=>{sndBtn.textContent='音效：'+(soundOn?'開':'關');sndBtn.setAttribute('aria-pressed',soundOn)};syncSnd();
+sndBtn.onclick=()=>{soundOn=!soundOn;syncSnd();try{localStorage.setItem('lotSnd',soundOn?'1':'0')}catch{};if(soundOn){audioInit();sfx('pop',2)}};
+function audioInit(){if(!soundOn)return;try{AC=AC||new AudioContext();if(AC.state==='suspended')AC.resume()}catch{}}
+function tone(f,t,d,type,g){const n=AC.currentTime,o=AC.createOscillator(),v=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,n+t);v.gain.setValueAtTime(0,n+t);v.gain.linearRampToValueAtTime(g,n+t+.01);v.gain.exponentialRampToValueAtTime(.001,n+t+d);o.connect(v);v.connect(AC.destination);o.start(n+t);o.stop(n+t+d+.05)}
+function sfx(k,i=0){if(!soundOn||!AC)return;try{
+ if(k==='tick')tone(1100,0,.04,'square',.03);
+ else if(k==='pop')tone(660*Math.pow(1.122,i%8),0,.18,'triangle',.18);
+ else if(k==='boom'){tone(180,0,.25,'sine',.12);tone(1400+Math.random()*600,.05,.4,'triangle',.05)}
+ else{[523,659,784].forEach((f,j)=>tone(f,j*.13,.3,'triangle',.16));[1047,1319,1568].forEach(f=>tone(f,.42,1.1,'triangle',.1));tone(523,.42,1.1,'sine',.12)}
+}catch{}}
+
+// 資料連線（Firebase）
+(()=>{
+  const cfg=window.FIREBASE_CONFIG||{};
+  if(!window.firebase||!cfg.apiKey||cfg.apiKey==='請貼上'){ready=true;setStatus('尚未設定 Firebase：請在 index.html 上方貼上 firebaseConfig',true);render();return}
+  firebase.initializeApp(cfg);fs=firebase.firestore();auth=firebase.auth();
+  stRef=fs.doc('lottery/state');roRef=fs.doc('lottery/roster');
+  auth.setPersistence(firebase.auth.Auth.Persistence.SESSION).catch(()=>{});
+  let timer=setTimeout(()=>setStatus('暫時連不上資料，請檢查網路',true),10000);
+  let gotA=false,gotB=false;
+  const ok=()=>{if(gotA&&gotB){clearTimeout(timer);setStatus(canWrite?'即時同步中・主持人':'即時同步中')}};
+  const fail=()=>{clearTimeout(timer);setStatus('同步中斷，請重新整理頁面',true)};
+  roRef.onSnapshot(s=>{roster=s.exists?[...new Set((s.data().names||[]).map(clean).filter(Boolean))]:[];gotA=true;ready=true;ok();if(!busy)render()},fail);
+  stRef.onSnapshot(s=>{rounds=(s.exists&&s.data().rounds)||[];gotB=true;ok();if(!busy)render()},fail);
+  auth.onAuthStateChanged(u=>{canWrite=!!u;$('#loginBtn').textContent=u?'登出':'主持人登入';ok();say(u?'':'觀看模式：要抽獎請先按右上角「主持人登入」');render()});
+  $('#loginBtn').onclick=async()=>{if(auth.currentUser){if(await ask('確定要登出主持人帳號？'))auth.signOut();return}$('#lgMsg').textContent='';$('#loginModal').classList.remove('hide');$('#lgEmail').focus()};
+  $('#lgCancel').onclick=()=>$('#loginModal').classList.add('hide');
+  $('#loginForm').addEventListener('submit',async e=>{e.preventDefault();$('#lgMsg').textContent='登入中…';
+    try{await auth.signInWithEmailAndPassword($('#lgEmail').value.trim(),$('#lgPw').value);$('#lgPw').value='';$('#loginModal').classList.add('hide')}
+    catch(err){$('#lgMsg').textContent='登入失敗：帳號或密碼不正確'}});
+})();
+render();
+}
+</script>
+</body>
+</html>
